@@ -6,11 +6,13 @@
 // Calibración del suelo (dos puntos, se guarda en la flash con Preferences):
 //   botón (GPIO23) o tecla 'c' -> paso 1: sensor en tierra seca -> botón
 //                              -> paso 2: tierra recién regada  -> botón -> guardado
-// Otras teclas por serial: 'p' muestra la calibración, 'b' la borra, 'q' cancela.
+// Otras teclas por serial: 'p' muestra la calibración, 'b' la borra, 'q' cancela,
+// 'h' vuelve a imprimir el encabezado del CSV.
 #include <Arduino.h>
 #include <Preferences.h>
 #include "common.h"
 #include "filters.h"
+#include "soil.h"
 #include "config.h"
 
 #if USE_DHT
@@ -23,11 +25,7 @@ Preferences prefs;
 Ema soilEma(EMA_ALPHA);
 Ema lm35Ema(EMA_ALPHA);  // el LM35 leído por el ADC del ESP32 salta ±2-3 °C entre lecturas
 
-struct SoilCal {
-  float dryMv = NAN;  // lectura con tierra seca  -> 0 %
-  float wetMv = NAN;  // lectura recién regada    -> 100 %
-  bool valid() const { return !isnan(dryMv) && !isnan(wetMv) && fabsf(wetMv - dryMv) > 1.0f; }
-} cal;
+SoilCal cal;
 
 enum class CalStep { Idle, WaitDry, WaitWet };
 CalStep calStep = CalStep::Idle;
@@ -43,20 +41,23 @@ float readSoilMv() {
   return mv;
 }
 
-float soilPercent(float mv) {
-  if (!cal.valid() || isnan(mv)) return NAN;
-  float pct = (mv - cal.dryMv) / (cal.wetMv - cal.dryMv) * 100.0f;  // vale si wet < dry también
-  return constrain(pct, 0.0f, 100.0f);
-}
-
 // LM35: 10 mV por °C. Con atenuación 0 dB el ADC mide ~0-950 mV con más resolución.
 float readLm35C() {
   return readMilliVoltsFiltered(PIN_LM35, 32, 8) / 10.0f;  // más muestras: su señal es ruidosa
 }
 
+// ---- CSV ------------------------------------------------------------------
+// El script tools/log_serial.py conoce este encabezado: si cambia, actualizalo allá también.
+void printHeader() {
+  Serial.println("ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct");
+}
+
 // ---- Calibración ----------------------------------------------------------
 void loadCal() {
-  prefs.begin("soil", true);
+  cal = SoilCal();
+  // En el primer arranque el espacio "soil" todavía no existe: abrirlo en solo lectura
+  // falla, y eso solo significa "sin calibrar".
+  if (!prefs.begin("soil", true)) return;
   cal.dryMv = prefs.getFloat("dry", NAN);
   cal.wetMv = prefs.getFloat("wet", NAN);
   prefs.end();
@@ -98,7 +99,7 @@ void calAdvance() {
     case CalStep::WaitWet: {
       float wet = captureCalPoint();
       Serial.printf("# CAL mojado = %.0f mV\n", wet);
-      if (fabsf(wet - cal.dryMv) < 200) {
+      if (!soilCalAcceptable(cal.dryMv, wet)) {
         Serial.println("# CAL ERROR: seco y mojado casi iguales (<200 mV). Revisa el cableado y repeti.");
         loadCal();  // vuelve a la calibración anterior
       } else {
@@ -137,13 +138,14 @@ void handleSerial() {
         break;
       case 'b':
         prefs.begin("soil", false); prefs.clear(); prefs.end();
+        calStep = CalStep::Idle;  // si había una calibración a medias, se cancela
         loadCal(); Serial.println("# CAL borrada");
         break;
+      case 'h': printHeader(); break;
     }
   }
 }
 
-// ---- CSV ------------------------------------------------------------------
 // Imprime un valor o deja la celda vacía si es NAN (sensor deshabilitado o con falla).
 void printField(float v, int decimals) {
   Serial.print(',');
@@ -157,7 +159,7 @@ void sampleAndPrint() {
 #if USE_SOIL
   soilMv = readSoilMv();
   soilEmaMv = soilEma.update(soilMv);
-  soilPct = soilPercent(soilEmaMv);
+  soilPct = soilPercent(cal, soilEmaMv);
 #endif
 #if USE_DHT
   tDht = dht.readTemperature();   // NAN si el DHT11 no responde
@@ -205,7 +207,7 @@ void setup() {
   Serial.printf("# modulo %s agro v%s - Fase 1 sensado\n", MODULE_NAME, AGRO_VERSION);
   Serial.printf("# sensores: suelo=%d dht11=%d lm35=%d luz=%d\n", USE_SOIL, USE_DHT, USE_LM35, USE_LDR);
   printCal();
-  Serial.println("ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct");
+  printHeader();
 }
 
 void loop() {
@@ -215,8 +217,11 @@ void loop() {
   handleSerial();
   if (buttonPressed()) calAdvance();
 
+  // La primera lectura espera FIRST_SAMPLE_MS desde el arranque: antes, el DHT11 todavía
+  // no responde y la primera fila salía siempre sin temperatura ni humedad.
   // No mezclar lecturas periódicas con la calibración en curso.
-  if (calStep == CalStep::Idle && (first || millis() - lastSample >= SAMPLE_PERIOD_MS)) {
+  bool due = first ? millis() >= FIRST_SAMPLE_MS : millis() - lastSample >= SAMPLE_PERIOD_MS;
+  if (calStep == CalStep::Idle && due) {
     first = false;
     lastSample = millis();
     digitalWrite(PIN_LED_BUILTIN, HIGH);

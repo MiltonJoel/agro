@@ -21,6 +21,7 @@ constexpr uint8_t PIN_LED_BUILTIN = 2;   // LED azul: parpadea en cada lectura
 
 // ---- Tiempos y filtros ----------------------------------------------------
 constexpr uint32_t SAMPLE_PERIOD_MS = 10000;  // una fila de CSV cada 10 s
+constexpr uint32_t FIRST_SAMPLE_MS  = 2000;   // el DHT11 tarda ~1-2 s en dar datos al encender
 constexpr uint32_t SOIL_SETTLE_MS   = 50;     // espera tras energizar el sensor
 constexpr size_t   ADC_SAMPLES      = 16;     // muestras por lectura
 constexpr size_t   ADC_TRIM         = 3;      // descartadas en cada extremo

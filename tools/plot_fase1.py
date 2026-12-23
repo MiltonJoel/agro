@@ -10,14 +10,20 @@ import sys
 import matplotlib.pyplot as plt
 import pandas as pd
 
+if len(sys.argv) != 2:
+    sys.exit("Uso: python3 tools/plot_fase1.py data/fase1_AAAAMMDD_HHMM.csv")
 path = sys.argv[1]
 df = pd.read_csv(path, parse_dates=["hora"])
+if df.empty:
+    sys.exit(f"{path} no tiene filas de datos todavía.")
 
 panels = [("Suelo (mV)", ["soil_mv", "soil_ema_mv"], ["crudo", "EMA"]),
           ("Temperatura (°C)", ["t_dht_c", "t_lm35_c"], ["DHT11", "LM35"]),
           ("HR aire (%)", ["hr_dht"], ["DHT11"]),
           ("Luz (%)", ["luz_pct"], ["fotoresistencia"])]
-panels = [p for p in panels if df[p[1]].notna().any().any()]
+panels = [p for p in panels if all(c in df for c in p[1]) and df[p[1]].notna().any().any()]
+if not panels:
+    sys.exit(f"{path} no tiene columnas con datos para graficar.")
 
 fig, axes = plt.subplots(len(panels), 1, sharex=True, figsize=(10, 2.6 * len(panels)), squeeze=False)
 for ax, (title, cols, labels) in zip(axes[:, 0], panels):

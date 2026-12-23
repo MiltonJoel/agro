@@ -1,4 +1,4 @@
-// Código compartido entre monitor y spray (filtros, Wi-Fi, Telegram irán acá).
+// Código compartido entre monitor y spray.
 #pragma once
 
-#define AGRO_VERSION "0.1.0"
+#define AGRO_VERSION "0.2.0"
