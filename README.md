@@ -48,7 +48,7 @@ Todas las entradas analógicas están en el ADC1, que sigue funcionando con el W
 
 ## Cómo compilar y flashear
 
-Necesitás [PlatformIO](https://platformio.org/install) (la extensión de VS Code o la línea de comandos). La primera compilación baja la plataforma `espressif32` 6.x y las librerías del DHT.
+Necesitás [PlatformIO](https://platformio.org/install) (la extensión de VS Code o la línea de comandos). La primera compilación baja la plataforma `espressif32` 6.13.0 (core de Arduino 2.0.17) y las librerías del DHT.
 
 ```bash
 cp include/secrets.example.h include/secrets.h   # completá tus datos (no se sube a GitHub)
