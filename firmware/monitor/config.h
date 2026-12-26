@@ -5,14 +5,16 @@
 // ---- Sensores habilitados -------------------------------------------------
 // Ponelos en 1 a medida que los vas cableando. Un sensor en 0 aparece vacío en el CSV,
 // así no se confunde ruido de un pin flotante con una lectura real.
-#define USE_SOIL  1   // sensor de nivel de agua clavado en la maceta
+#define USE_SOIL_CAP 1   // sensor capacitivo v2.0.0 (principal), fijo a 3V3
+#define USE_SOIL_RES 0   // sensor resistivo (nivel de agua): pausado, queda para el módulo C o el experimento de deriva
 #define USE_DHT   1   // DHT11 (temperatura y humedad del aire)
 #define USE_LM35  1   // LM35DZ (segunda temperatura)
 #define USE_LDR   1   // fotoresistencia + 10 kΩ
 
 // ---- Pines ----------------------------------------------------------------
-constexpr uint8_t PIN_SOIL_SIGNAL = 34;  // ADC1, solo entrada
-constexpr uint8_t PIN_SOIL_POWER  = 25;  // alimenta el sensor solo mientras mide
+constexpr uint8_t PIN_CAP_SIGNAL  = 34;  // AOUT del capacitivo, ADC1, solo entrada
+constexpr uint8_t PIN_RES_SIGNAL  = 35;  // señal del resistivo, ADC1, solo entrada
+constexpr uint8_t PIN_RES_POWER   = 25;  // alimenta el resistivo (solo al medir, o siempre en semana 2)
 constexpr uint8_t PIN_DHT         = 4;
 constexpr uint8_t PIN_LM35        = 36;  // "VP" en la placa, ADC1
 constexpr uint8_t PIN_LDR         = 39;  // "VN" en la placa, ADC1

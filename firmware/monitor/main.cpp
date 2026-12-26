@@ -1,5 +1,5 @@
 // Módulo A, Fase 1: sensado del nodo.
-// Lee humedad de suelo (sensor resistivo energizado solo al medir), DHT11, LM35 y luz,
+// Lee humedad de suelo (sensor capacitivo v2.0.0, fijo a 3V3), DHT11, LM35 y luz,
 // y escribe una fila de CSV por serial cada 10 s. Las líneas que empiezan con '#'
 // son mensajes, no datos: el script tools/log_serial.py las ignora.
 //
@@ -33,14 +33,10 @@ enum class CalStep { Idle, WaitDry, WaitWet };
 CalStep calStep = CalStep::Idle;
 
 // ---- Sensores -------------------------------------------------------------
-// Energiza el sensor, espera que se estabilice, mide y lo apaga.
-// Tenerlo apagado el resto del tiempo frena la corrosión de las pistas por electrólisis.
+// El capacitivo está siempre alimentado (no tiene metal expuesto, no se corroe),
+// así que solo se lee. Su salida es inversa: más seco = más voltaje.
 float readSoilMv() {
-  digitalWrite(PIN_SOIL_POWER, HIGH);
-  delay(SOIL_SETTLE_MS);
-  float mv = readMilliVoltsFiltered(PIN_SOIL_SIGNAL, ADC_SAMPLES, ADC_TRIM);
-  digitalWrite(PIN_SOIL_POWER, LOW);
-  return mv;
+  return readMilliVoltsFiltered(PIN_CAP_SIGNAL, ADC_SAMPLES, ADC_TRIM);
 }
 
 float soilPercent(float mv) {
@@ -56,14 +52,14 @@ float readLm35C() {
 
 // ---- Calibración ----------------------------------------------------------
 void loadCal() {
-  prefs.begin("soil", true);
+  prefs.begin("cap", true);
   cal.dryMv = prefs.getFloat("dry", NAN);
   cal.wetMv = prefs.getFloat("wet", NAN);
   prefs.end();
 }
 
 void saveCal() {
-  prefs.begin("soil", false);
+  prefs.begin("cap", false);
   prefs.putFloat("dry", cal.dryMv);
   prefs.putFloat("wet", cal.wetMv);
   prefs.end();
@@ -136,7 +132,7 @@ void handleSerial() {
         if (calStep != CalStep::Idle) { loadCal(); calStep = CalStep::Idle; Serial.println("# CAL cancelada"); }
         break;
       case 'b':
-        prefs.begin("soil", false); prefs.clear(); prefs.end();
+        prefs.begin("cap", false); prefs.clear(); prefs.end();
         loadCal(); Serial.println("# CAL borrada");
         break;
     }
@@ -154,7 +150,7 @@ void sampleAndPrint() {
   float soilMv = NAN, soilEmaMv = NAN, soilPct = NAN;
   float tDht = NAN, hrDht = NAN, tLm35 = NAN, luzMv = NAN, luzPct = NAN;
 
-#if USE_SOIL
+#if USE_SOIL_CAP
   soilMv = readSoilMv();
   soilEmaMv = soilEma.update(soilMv);
   soilPct = soilPercent(soilEmaMv);
@@ -189,11 +185,11 @@ void setup() {
   delay(200);
   pinMode(PIN_LED_BUILTIN, OUTPUT);
   pinMode(PIN_BUTTON, INPUT_PULLUP);
-  pinMode(PIN_SOIL_POWER, OUTPUT);
-  digitalWrite(PIN_SOIL_POWER, LOW);
+  pinMode(PIN_RES_POWER, OUTPUT);     // resistivo desconectado: GPIO25 queda en bajo
+  digitalWrite(PIN_RES_POWER, LOW);
 
   analogReadResolution(12);
-  analogSetPinAttenuation(PIN_SOIL_SIGNAL, ADC_11db);  // 0-3.1 V
+  analogSetPinAttenuation(PIN_CAP_SIGNAL, ADC_11db);   // 0-3.1 V
   analogSetPinAttenuation(PIN_LDR, ADC_11db);
   analogSetPinAttenuation(PIN_LM35, ADC_0db);          // 0-0.95 V: suficiente hasta ~90 °C
 
@@ -203,7 +199,7 @@ void setup() {
 
   loadCal();
   Serial.printf("# modulo %s agro v%s - Fase 1 sensado\n", MODULE_NAME, AGRO_VERSION);
-  Serial.printf("# sensores: suelo=%d dht11=%d lm35=%d luz=%d\n", USE_SOIL, USE_DHT, USE_LM35, USE_LDR);
+  Serial.printf("# sensores: capacitivo=%d dht11=%d lm35=%d luz=%d\n", USE_SOIL_CAP, USE_DHT, USE_LM35, USE_LDR);
   printCal();
   Serial.println("ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct");
 }
