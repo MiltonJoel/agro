@@ -7,11 +7,13 @@
 //   botón (GPIO23) o tecla 'c' -> paso 1: sensor en tierra seca -> botón
 //                              -> paso 2: tierra recién regada  -> botón -> guardado
 // Otras teclas por serial: 'p' muestra la calibración y los grados-día, 'b' borra la calibración,
-// 'q' cancela, 'g' pone los grados-día en cero (usalo el día que plantás).
+// 'q' cancela, 'g' pone los grados-día en cero (usalo el día que plantás),
+// 'h' vuelve a imprimir el encabezado del CSV.
 #include <Arduino.h>
 #include <Preferences.h>
 #include "common.h"
 #include "filters.h"
+#include "soil.h"
 #include "config.h"
 #include "agro.h"
 #include "reloj.h"
@@ -26,11 +28,7 @@ Preferences prefs;
 Ema soilEma(EMA_ALPHA);
 Ema lm35Ema(EMA_ALPHA);  // el LM35 leído por el ADC del ESP32 salta ±2-3 °C entre lecturas
 
-struct SoilCal {
-  float dryMv = NAN;  // lectura con tierra seca  -> 0 %
-  float wetMv = NAN;  // lectura recién regada    -> 100 %
-  bool valid() const { return !isnan(dryMv) && !isnan(wetMv) && fabsf(wetMv - dryMv) > 1.0f; }
-} cal;
+SoilCal cal;
 
 enum class CalStep { Idle, WaitDry, WaitWet };
 CalStep calStep = CalStep::Idle;
@@ -40,12 +38,6 @@ CalStep calStep = CalStep::Idle;
 // así que solo se lee. Su salida es inversa: más seco = más voltaje.
 float readSoilMv() {
   return readMilliVoltsFiltered(PIN_CAP_SIGNAL, ADC_SAMPLES, ADC_TRIM);
-}
-
-float soilPercent(float mv) {
-  if (!cal.valid() || isnan(mv)) return NAN;
-  float pct = (mv - cal.dryMv) / (cal.wetMv - cal.dryMv) * 100.0f;  // vale si wet < dry también
-  return constrain(pct, 0.0f, 100.0f);
 }
 
 // LM35: 10 mV por °C. Con atenuación 0 dB el ADC mide ~0-950 mV con más resolución.
@@ -65,7 +57,8 @@ struct GddState {
 } gdd;
 
 void loadGdd() {
-  prefs.begin("gdd", true);
+  gdd = GddState();
+  if (!prefs.begin("gdd", true)) return;  // primer arranque: todavía no hay nada guardado
   gdd.day = prefs.getInt("day", 0);
   gdd.tmax = prefs.getFloat("tmax", NAN);
   gdd.tmin = prefs.getFloat("tmin", NAN);
@@ -109,9 +102,18 @@ void updateGdd(const struct tm &now, float tC) {
   if (changed) saveGdd();
 }
 
+// ---- CSV ------------------------------------------------------------------
+// El script tools/log_serial.py conoce este encabezado: si cambia, actualizalo allá también.
+void printHeader() {
+  Serial.println("ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum");
+}
+
 // ---- Calibración ----------------------------------------------------------
 void loadCal() {
-  prefs.begin("cap", true);
+  cal = SoilCal();
+  // En el primer arranque el espacio "cap" todavía no existe: abrirlo en solo lectura
+  // falla, y eso solo significa "sin calibrar".
+  if (!prefs.begin("cap", true)) return;
   cal.dryMv = prefs.getFloat("dry", NAN);
   cal.wetMv = prefs.getFloat("wet", NAN);
   prefs.end();
@@ -153,7 +155,7 @@ void calAdvance() {
     case CalStep::WaitWet: {
       float wet = captureCalPoint();
       Serial.printf("# CAL mojado = %.0f mV\n", wet);
-      if (fabsf(wet - cal.dryMv) < 200) {
+      if (!soilCalAcceptable(cal.dryMv, wet)) {
         Serial.println("# CAL ERROR: seco y mojado casi iguales (<200 mV). Revisa el cableado y repeti.");
         loadCal();  // vuelve a la calibración anterior
       } else {
@@ -192,6 +194,7 @@ void handleSerial() {
         break;
       case 'b':
         prefs.begin("cap", false); prefs.clear(); prefs.end();
+        calStep = CalStep::Idle;  // si había una calibración a medias, se cancela
         loadCal(); Serial.println("# CAL borrada");
         break;
       case 'g':
@@ -199,11 +202,11 @@ void handleSerial() {
         saveGdd();
         Serial.println("# GDD en cero: empieza a contar desde hoy");
         break;
+      case 'h': printHeader(); break;
     }
   }
 }
 
-// ---- CSV ------------------------------------------------------------------
 // Imprime un valor o deja la celda vacía si es NAN (sensor deshabilitado o con falla).
 void printField(float v, int decimals) {
   Serial.print(',');
@@ -217,7 +220,7 @@ void sampleAndPrint() {
 #if USE_SOIL_CAP
   soilMv = readSoilMv();
   soilEmaMv = soilEma.update(soilMv);
-  soilPct = soilPercent(soilEmaMv);
+  soilPct = soilPercent(cal, soilEmaMv);
 #endif
 #if USE_DHT
   tDht = dht.readTemperature();   // NAN si el DHT11 no responde
@@ -284,7 +287,7 @@ void setup() {
   Serial.printf("# sensores: capacitivo=%d dht11=%d lm35=%d luz=%d\n", USE_SOIL_CAP, USE_DHT, USE_LM35, USE_LDR);
   printCal();
   printGdd();
-  Serial.println("ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum");
+  printHeader();
 }
 
 void loop() {
@@ -295,8 +298,11 @@ void loop() {
   reportClockStatus();
   if (buttonPressed()) calAdvance();
 
+  // La primera lectura espera FIRST_SAMPLE_MS desde el arranque: antes, el DHT11 todavía
+  // no responde y la primera fila salía siempre sin temperatura ni humedad.
   // No mezclar lecturas periódicas con la calibración en curso.
-  if (calStep == CalStep::Idle && (first || millis() - lastSample >= SAMPLE_PERIOD_MS)) {
+  bool due = first ? millis() >= FIRST_SAMPLE_MS : millis() - lastSample >= SAMPLE_PERIOD_MS;
+  if (calStep == CalStep::Idle && due) {
     first = false;
     lastSample = millis();
     digitalWrite(PIN_LED_BUILTIN, HIGH);

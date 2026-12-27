@@ -1,4 +1,5 @@
-#include <Arduino.h>
+// Sin dependencias de Arduino, así se prueba en la PC (tests/host/test_agro.cpp).
+#include <math.h>
 #include "agro.h"
 
 float vpdKpa(float tC, float hr) {
@@ -15,5 +16,5 @@ float dewPointC(float tC, float hr) {
 
 float gddDay(float tmaxC, float tminC, float tbaseC) {
   if (isnan(tmaxC) || isnan(tminC)) return 0;
-  return max(0.0f, (tmaxC + tminC) / 2.0f - tbaseC);
+  return fmaxf(0.0f, (tmaxC + tminC) / 2.0f - tbaseC);
 }
