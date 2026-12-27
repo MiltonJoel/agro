@@ -6,12 +6,15 @@
 // Calibración del suelo (dos puntos, se guarda en la flash con Preferences):
 //   botón (GPIO23) o tecla 'c' -> paso 1: sensor en tierra seca -> botón
 //                              -> paso 2: tierra recién regada  -> botón -> guardado
-// Otras teclas por serial: 'p' muestra la calibración, 'b' la borra, 'q' cancela.
+// Otras teclas por serial: 'p' muestra la calibración y los grados-día, 'b' borra la calibración,
+// 'q' cancela, 'g' pone los grados-día en cero (usalo el día que plantás).
 #include <Arduino.h>
 #include <Preferences.h>
 #include "common.h"
 #include "filters.h"
 #include "config.h"
+#include "agro.h"
+#include "reloj.h"
 
 #if USE_DHT
 #include <DHT.h>
@@ -48,6 +51,62 @@ float soilPercent(float mv) {
 // LM35: 10 mV por °C. Con atenuación 0 dB el ADC mide ~0-950 mV con más resolución.
 float readLm35C() {
   return readMilliVoltsFiltered(PIN_LM35, 32, 8) / 10.0f;  // más muestras: su señal es ruidosa
+}
+
+// ---- Grados-día -----------------------------------------------------------
+// Lleva la T máxima y mínima del día en curso (según la hora NTP). Cuando cambia el día,
+// suma los grados-día del día que terminó al acumulado. Todo se guarda en la flash,
+// así un reinicio no pierde el acumulado. Si la placa estuvo apagada, esos días no suman.
+struct GddState {
+  int32_t day = 0;     // día en curso como AAAAMMDD; 0 = todavía ninguno
+  float tmax = NAN;
+  float tmin = NAN;
+  float acum = 0;      // grados-día acumulados desde la última 'g'
+} gdd;
+
+void loadGdd() {
+  prefs.begin("gdd", true);
+  gdd.day = prefs.getInt("day", 0);
+  gdd.tmax = prefs.getFloat("tmax", NAN);
+  gdd.tmin = prefs.getFloat("tmin", NAN);
+  gdd.acum = prefs.getFloat("acum", 0);
+  prefs.end();
+}
+
+// Solo se llama cuando algo cambió (pocas veces por día), para no gastar la flash.
+void saveGdd() {
+  prefs.begin("gdd", false);
+  prefs.putInt("day", gdd.day);
+  prefs.putFloat("tmax", gdd.tmax);
+  prefs.putFloat("tmin", gdd.tmin);
+  prefs.putFloat("acum", gdd.acum);
+  prefs.end();
+}
+
+void printGdd() {
+  Serial.printf("# GDD acumulados=%.1f  hoy: Tmax=%.1f Tmin=%.1f (base %.0f C)\n",
+                gdd.acum, gdd.tmax, gdd.tmin, T_BASE_C);
+}
+
+void updateGdd(const struct tm &now, float tC) {
+  if (isnan(tC)) return;
+  int32_t today = (now.tm_year + 1900) * 10000 + (now.tm_mon + 1) * 100 + now.tm_mday;
+  bool changed = false;
+  if (today != gdd.day) {
+    if (gdd.day != 0 && !isnan(gdd.tmax)) {
+      float g = gddDay(gdd.tmax, gdd.tmin, T_BASE_C);
+      gdd.acum += g;
+      Serial.printf("# GDD dia %ld cerrado: Tmax=%.1f Tmin=%.1f -> %.1f grados-dia\n",
+                    (long)gdd.day, gdd.tmax, gdd.tmin, g);
+    }
+    gdd.day = today;
+    gdd.tmax = gdd.tmin = tC;
+    changed = true;
+  } else {
+    if (tC > gdd.tmax) { gdd.tmax = tC; changed = true; }
+    if (tC < gdd.tmin) { gdd.tmin = tC; changed = true; }
+  }
+  if (changed) saveGdd();
 }
 
 // ---- Calibración ----------------------------------------------------------
@@ -127,13 +186,18 @@ void handleSerial() {
     char c = Serial.read();
     switch (c) {
       case 'c': calAdvance(); break;
-      case 'p': printCal(); break;
+      case 'p': printCal(); printGdd(); break;
       case 'q':
         if (calStep != CalStep::Idle) { loadCal(); calStep = CalStep::Idle; Serial.println("# CAL cancelada"); }
         break;
       case 'b':
         prefs.begin("cap", false); prefs.clear(); prefs.end();
         loadCal(); Serial.println("# CAL borrada");
+        break;
+      case 'g':
+        gdd = GddState();
+        saveGdd();
+        Serial.println("# GDD en cero: empieza a contar desde hoy");
         break;
     }
   }
@@ -176,6 +240,22 @@ void sampleAndPrint() {
   printField(tLm35, 1);
   printField(luzMv, 0);
   printField(luzPct, 1);
+  printField(vpdKpa(tDht, hrDht), 2);
+  printField(dewPointC(tDht, hrDht), 1);
+
+  // Hora del ESP32 y grados-día: vacíos hasta que llegue la hora por NTP.
+  struct tm now;
+  bool hasTime = localNow(now);
+  Serial.print(',');
+  if (hasTime) {
+    char buf[20];
+    strftime(buf, sizeof buf, "%Y-%m-%d %H:%M:%S", &now);
+    Serial.print(buf);
+    updateGdd(now, tDht);
+  }
+  printField(hasTime ? gdd.tmax : NAN, 1);
+  printField(hasTime ? gdd.tmin : NAN, 1);
+  printField(hasTime ? gdd.acum : NAN, 1);
   Serial.println();
 }
 
@@ -198,10 +278,13 @@ void setup() {
 #endif
 
   loadCal();
+  loadGdd();
+  startClock();
   Serial.printf("# modulo %s agro v%s - Fase 1 sensado\n", MODULE_NAME, AGRO_VERSION);
   Serial.printf("# sensores: capacitivo=%d dht11=%d lm35=%d luz=%d\n", USE_SOIL_CAP, USE_DHT, USE_LM35, USE_LDR);
   printCal();
-  Serial.println("ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct");
+  printGdd();
+  Serial.println("ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum");
 }
 
 void loop() {
@@ -209,6 +292,7 @@ void loop() {
   static bool first = true;
 
   handleSerial();
+  reportClockStatus();
   if (buttonPressed()) calAdvance();
 
   // No mezclar lecturas periódicas con la calibración en curso.

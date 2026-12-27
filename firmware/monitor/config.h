@@ -27,3 +27,7 @@ constexpr uint32_t SOIL_SETTLE_MS   = 50;     // espera tras energizar el sensor
 constexpr size_t   ADC_SAMPLES      = 16;     // muestras por lectura
 constexpr size_t   ADC_TRIM         = 3;      // descartadas en cada extremo
 constexpr float    EMA_ALPHA        = 0.2f;
+
+// ---- Hora y cultivo -------------------------------------------------------
+#define TZ_INFO "<-03>3"                      // Argentina: UTC-3, sin horario de verano
+constexpr float T_BASE_C = 10.0f;             // temperatura base de la albahaca para grados-día
