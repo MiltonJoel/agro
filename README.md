@@ -98,6 +98,7 @@ Con la placa en un cargador USB y conectada a la red de la casa:
 
 - **Página:** `http://nodo-agro.local/` (o la IP que imprime al arrancar) muestra la última lectura y se actualiza cada 10 s. Solo se ve desde la misma red y no pide contraseña.
 - **Datos:** `http://nodo-agro.local/datos.csv` baja el registro guardado en la placa, una fila por minuto. Quedan entre los últimos 4 y 8 días; lo más viejo se borra solo. No trae la columna `hora` de la PC: la hora está en `hora_esp`.
+- **Copia automática en la PC:** `python3 tools/bajar_csv.py` suma las filas nuevas a `data/nodo_agro.csv`, sin repetir. Para que corra solo, un timer de systemd del usuario (`~/.config/systemd/user/nodo-agro-csv.timer`) lo llama una vez por día. Estado: `systemctl --user list-timers nodo-agro-csv.timer`.
 - **Actualizar el firmware:** `pio run -e monitor_ota -t upload`. Pide la contraseña de `OTA_PASSWORD` (en `include/secrets.h`), que también va en `secrets.ini` (copia de `secrets.example.ini`).
 
 ## Registrar y graficar en la PC

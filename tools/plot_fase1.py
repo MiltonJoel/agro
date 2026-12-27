@@ -22,7 +22,10 @@ ap.add_argument("--invalido", action="append", default=[], metavar="INICIO,FIN")
 ap.add_argument("--evento", action="append", default=[], metavar="HORA,TEXTO")
 args = ap.parse_args()
 
-df = pd.read_csv(args.csv, parse_dates=["hora"])
+df = pd.read_csv(args.csv)
+if "hora" not in df:  # CSV bajado de la placa: trae la hora del ESP32 y no la de la PC
+    df = df.dropna(subset=["hora_esp"]).rename(columns={"hora_esp": "hora"})
+df["hora"] = pd.to_datetime(df["hora"])
 if df.empty:
     raise SystemExit(f"{args.csv} no tiene filas de datos todavía.")
 

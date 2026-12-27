@@ -15,3 +15,7 @@ __pycache__/
 
 # Contraseña de la OTA para PlatformIO
 secrets.ini
+
+# Descarga automática del nodo (crece todos los días)
+data/nodo_agro*.csv
+data/nodo_agro*.tmp
