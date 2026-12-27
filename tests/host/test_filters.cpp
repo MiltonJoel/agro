@@ -7,6 +7,7 @@
 #include <initializer_list>
 #include "filters.h"
 #include "soil.h"
+#include "riego.h"
 
 static int failures = 0, checks = 0;
 #define CHECK(cond) do { checks++; if (!(cond)) { failures++; std::printf("FALLA %s:%d  %s\n", __FILE__, __LINE__, #cond); } } while (0)
@@ -94,7 +95,27 @@ static void test_soil_guard() {
   for (float mv = 1100; mv < 2600; mv += 1) { if (mv == 1100) g.reset(); CHECK(feed(g, mv) == SoilStatus::Ok); }  // secado lento
 }
 
+static void test_riego() {
+  RiegoMachine r(70, 60, 5);
+  CHECK(r.update(NAN) == Riego::SinDato);
+  CHECK(r.update(95) == Riego::Ok);
+  CHECK(r.update(70) == Riego::Ok);
+  CHECK(r.update(69) == Riego::Pronto);
+  CHECK(r.update(72) == Riego::Pronto);     // histéresis: no titila alrededor de 70
+  CHECK(r.update(59) == Riego::Regar);
+  CHECK(r.update(64) == Riego::Regar);
+  CHECK(r.update(NAN) == Riego::SinDato);   // falla del sensor: no pide riego
+  CHECK(r.update(64) == Riego::Regar);      // y al volver recuerda dónde estaba
+  CHECK(r.update(66) == Riego::Pronto);
+  CHECK(r.update(75) == Riego::Ok);
+  CHECK(r.update(40) == Riego::Regar);
+  CHECK(r.update(95) == Riego::Ok);         // riego: pasa directo a OK
+  RiegoMachine fresh(70, 60, 5);
+  CHECK(fresh.update(62) == Riego::Pronto); // recién prendido, sin historia
+}
+
 int main() {
+  test_riego();
   test_soil_guard();
   test_trimmed_mean();
   test_ema();

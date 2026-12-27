@@ -16,7 +16,8 @@ Página del proyecto: <https://nodoagro.vercel.app> (código en el repo `nodo-ag
 | Módulo A, Fase 2: VPD, punto de rocío, hora por NTP y grados-día | Hecho |
 | Módulo A: registro en la placa, página web y actualización por Wi-Fi | Hecho |
 | Módulo A: detección de falla del sensor de suelo | Hecho, probado desconectando el cable |
-| Módulo A: semáforo y LCD, Telegram, deep sleep | Planeado |
+| Módulo A: semáforo de riego en la página | Hecho, con límites provisorios hasta calibrar en la maceta |
+| Módulo A: LEDs, buzzer y LCD, Telegram, deep sleep | Planeado |
 | Módulo B: sensor de color ExG + servo | Planeado (hoy es un parpadeo de prueba) |
 
 Todo lo que dice "Planeado" se describe en la página, pero todavía no está en este firmware.
@@ -26,7 +27,7 @@ Todo lo que dice "Planeado" se describe en la página, pero todavía no está en
 ```
 firmware/monitor/   Módulo A: main.cpp, config.h (pines y sensores), agro.cpp (VPD, rocío, grados-día), reloj.cpp (Wi-Fi y NTP), registro.cpp (CSV en la flash), web.cpp (página y OTA)
 firmware/spray/     Módulo B (por ahora, parpadeo de prueba)
-lib/common/src/     Código compartido: filters.h (media recortada, EMA), soil.h (calibración)
+lib/common/src/     Código compartido: filters.h (media recortada, EMA), soil.h (calibración y fallas), riego.h (semáforo)
 include/            secrets.example.h (secrets.h no se versiona)
 tools/              log_serial.py (guarda el CSV) y plot_fase1.py (gráfico)
 tests/              Tests que corren en la PC, sin la placa
@@ -68,16 +69,17 @@ En Linux, si no podés abrir `/dev/ttyUSB0`, sumá tu usuario al grupo `dialout`
 Al arrancar imprime mensajes que empiezan con `#` y, a los 2 segundos, una fila de CSV cada 10 s (115200 baudios):
 
 ```
-ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum,soil_disp,soil_estado,dht_estado
+ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum,soil_disp,soil_estado,dht_estado,riego
 ```
 
 - **Suelo:** se toman 16 muestras, se descartan las 3 más altas y las 3 más bajas, y se suaviza con una media exponencial (α = 0,2).
 - **Falla del sensor de suelo:** `soil_estado` dice `OK` o el motivo de la falla. Con falla, `soil_mv` se registra igual, pero `soil_ema_mv` y `soil_pct` quedan vacíos y la página muestra `ERROR_SENSOR`.
   - `E_RANGO`: menos de 700 mV o más de 2780 mV (al aire da unos 2694).
-  - `E_RUIDO`: las muestras de una misma lectura difieren demasiado (`soil_disp`, más de 300 mV; lo normal es 50 a 120). Es la que detecta el cable AOUT suelto: en la prueba dio 930 mV de promedio, que parecería tierra mojada, pero 1523 de dispersión.
+  - `E_RUIDO`: las muestras de una misma lectura difieren demasiado (`soil_disp`, más de 500 mV; lo normal es 50 a 140). Es la que detecta el cable AOUT suelto: en la prueba dio 930 mV de promedio, que parecería tierra mojada, pero 1523 de dispersión.
   - `E_SALTO`: subió más de 400 mV de golpe; la tierra no se seca así. Suele ser el sensor fuera de la tierra.
   - `E_ESPERA`: ya mide bien, pero espera 6 lecturas buenas seguidas antes de volver a confiar.
   - Límite conocido: si la placa arranca con el sensor al aire, no hay lectura anterior para comparar y lo toma como tierra seca.
+- **Semáforo de riego (`riego`):** `OK`, `PRONTO` (menos de 70 %), `REGAR` (menos de 60 %) o `SIN_DATO` (sensor con falla o sin calibrar). Para volver atrás hay que superar el límite por 5 puntos. Decide solo con el capacitivo. **Los límites son provisorios** hasta calibrar en la maceta; están en `config.h` (`RIEGO_*`).
 - **VPD y punto de rocío:** con la T y HR del DHT11. `dht_estado` dice si son confiables: `OK`; `SIN_DATO` (no respondió, quedan vacíos); `HR_BAJA` o `HR_ALTA` (HR fuera de 20 a 90 %, lo que mide el DHT11: la T sirve, pero el VPD y el rocío son aproximados y no se deben usar para decidir el riego).
 - **Hora:** por Wi-Fi con NTP, en hora argentina (UTC-3). Sin red el nodo sigue midiendo, pero `hora_esp` y los grados-día quedan vacíos hasta que conecte.
 - **Grados-día (base 10 °C):** guarda la T máxima y mínima del día y, al cambiar el día, suma `(Tmax + Tmin)/2 − 10` al acumulado, que se guarda en la flash.

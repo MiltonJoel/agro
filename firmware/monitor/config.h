@@ -37,3 +37,11 @@ constexpr float T_BASE_C = 10.0f;             // temperatura base de la albahaca
 constexpr uint32_t LOG_PERIOD_MS = 60000;         // una fila guardada en la flash por minuto
 constexpr size_t   LOG_MAX_BYTES = 600 * 1024;    // al pasar esto, el archivo rota (quedan dos)
 #define OTA_HOSTNAME "nodo-agro"                   // nombre en la red: http://nodo-agro.local/
+
+// ---- Semáforo de riego ------------------------------------------------------
+// PROVISORIOS: salen de la calibración aire/agua, no de esta maceta. Cuando la tierra esté seca
+// a 4-5 cm, calibrar en la maceta, elegir los límites reales y poner RIEGO_PROVISORIO en false.
+constexpr float RIEGO_PRONTO_PCT = 70.0f;   // debajo de esto: PRONTO
+constexpr float RIEGO_REGAR_PCT  = 60.0f;   // debajo de esto: REGAR
+constexpr float RIEGO_HIST_PCT   = 5.0f;    // para volver atrás hay que superar el límite por esto
+constexpr bool  RIEGO_PROVISORIO = true;    // la página avisa que todavía no son definitivos

@@ -33,7 +33,7 @@ inline bool soilCalAcceptable(float dryMv, float wetMv) {
 // del 26-27 dic 2026: tierra 948-1243 mV, aire 2694 mV, agua 968 mV y falla real ~2966 mV.
 constexpr float SOIL_MIN_VALID_MV = 700.0f;    // menos que esto: sin alimentación o cable suelto
 constexpr float SOIL_MAX_VALID_MV = 2780.0f;   // más que esto: por encima del aire, no es tierra
-constexpr float SOIL_MAX_SPREAD_MV = 300.0f;   // entre muestras de una lectura: normal 54-119, cable suelto 1523
+constexpr float SOIL_MAX_SPREAD_MV = 500.0f;   // entre muestras de una lectura: normal 49-136 (280 al tocar la maceta), cable suelto 1523
 constexpr float SOIL_MAX_RISE_MV = 400.0f;     // la tierra no se seca de golpe entre dos lecturas
 constexpr int   SOIL_GOOD_TO_RECOVER = 6;      // lecturas buenas seguidas para volver a confiar (1 min)
 

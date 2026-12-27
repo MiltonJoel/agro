@@ -14,6 +14,7 @@
 #include "common.h"
 #include "filters.h"
 #include "soil.h"
+#include "riego.h"
 #include "config.h"
 #include "agro.h"
 #include "reloj.h"
@@ -31,6 +32,7 @@ Ema soilEma(EMA_ALPHA);
 Ema lm35Ema(EMA_ALPHA);  // el LM35 leído por el ADC del ESP32 salta ±2-3 °C entre lecturas
 
 SoilCal cal;
+RiegoMachine riego(RIEGO_PRONTO_PCT, RIEGO_REGAR_PCT, RIEGO_HIST_PCT);
 SoilGuard soilGuard;     // detecta cable suelto o sensor fuera de la tierra (soil.h)
 
 enum class CalStep { Idle, WaitDry, WaitWet };
@@ -107,7 +109,7 @@ void updateGdd(const struct tm &now, float tC) {
 
 // ---- CSV ------------------------------------------------------------------
 // El script tools/log_serial.py conoce este encabezado: si cambia, actualizalo allá también.
-const char *CSV_HEADER = "ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum,soil_disp,soil_estado,dht_estado";
+const char *CSV_HEADER = "ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum,soil_disp,soil_estado,dht_estado,riego";
 void printHeader() { Serial.println(CSV_HEADER); }
 
 // ---- Calibración ----------------------------------------------------------
@@ -288,11 +290,22 @@ void sampleAndPrint() {
   row += dhtStatus(tDht, hrDht);
 #endif
 
+  // Semáforo: soilPct es NAN si el sensor falla, así que nunca pide riego con un dato malo.
+  static Riego lastRiego = Riego::SinDato;
+  Riego r = riego.update(soilPct);
+  if (r != lastRiego) {
+    Serial.printf("# RIEGO: %s\n", riegoName(r));
+    lastRiego = r;
+    stateChanged = true;
+  }
+  row += ',';
+  row += riegoName(r);
+
   Serial.println(row);
   webSetLastRow(row);
   static uint32_t lastLog = 0;
   static bool logged = false;
-  // A la flash, una por minuto y además cada vez que el sensor de suelo falla o vuelve.
+  // A la flash, una por minuto y además cada vez que cambia el semáforo o falla el sensor de suelo.
   if (!logged || stateChanged || millis() - lastLog >= LOG_PERIOD_MS) {
     logged = true;
     lastLog = millis();

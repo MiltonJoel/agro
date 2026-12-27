@@ -33,7 +33,7 @@ static void handleRoot() {
   String names[24], values[24];
   int nn = splitCsv(header, names, 24), nv = splitCsv(lastRow, values, 24);
   String html;
-  html.reserve(2500);
+  html.reserve(3500);
   html += F("<!doctype html><html><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width,initial-scale=1'>"
             "<meta http-equiv='refresh' content='10'><title>Nodo agro</title>"
@@ -42,12 +42,24 @@ static void handleRoot() {
             "a{display:inline-block;margin-top:14px;padding:10px 14px;background:#2e7d32;color:#fff;"
             "text-decoration:none;border-radius:6px}.e{background:#c62828;color:#fff;padding:10px;border-radius:6px}"
             "</style></head><body><h2>Nodo agro</h2>");
+  String dht, riego;
+  for (int i = 0; i < nn && i < nv; i++) {
+    if (names[i] == "dht_estado") dht = values[i];
+    if (names[i] == "riego") riego = values[i];
+  }
+  if (riego.length()) {
+    const char *color = riego == "OK" ? "#2e7d32" : riego == "PRONTO" ? "#f9a825" : riego == "REGAR" ? "#c62828" : "#616161";
+    html += String("<p style='background:") + color + ";color:" + (riego == "PRONTO" ? "#000" : "#fff") +
+            ";padding:14px;border-radius:6px;font-size:22px'>Riego: <b>" +
+            (riego == "SIN_DATO" ? String("sin dato") : riego) + "</b></p>";
+    if (RIEGO_PROVISORIO)
+      html += F("<p>L&iacute;mites de riego <b>provisorios</b>: falta calibrar en la maceta. "
+                "Antes de regar, toc&aacute; la tierra a 4 o 5 cm.</p>");
+  }
   if (soilError)
     html += F("<p class=e><b>ERROR_SENSOR</b>: la humedad de suelo no es confiable. "
               "Revis&aacute; los cables y que el sensor est&eacute; clavado.</p>");
   html += F("<table>");
-  String dht;
-  for (int i = 0; i < nn && i < nv; i++) if (names[i] == "dht_estado") dht = values[i];
   for (int i = 0; i < nn && i < nv; i++) {
     String v = values[i].length() ? values[i] : String("N/A");
     // HR fuera de lo que mide el DHT11: no mostrar como exacto un número que no lo es.
