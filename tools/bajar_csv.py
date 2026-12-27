@@ -22,8 +22,6 @@ def merge(saved, downloaded):
     header, rows = downloaded[0], downloaded[1:]
     if not header.startswith("ms,"):
         raise ValueError("la respuesta no es el CSV del nodo")
-    if saved and saved[0] != header:
-        raise ValueError("el encabezado cambió: renombrá data/nodo_agro.csv para empezar uno nuevo")
     seen, columns = set(saved), header.count(",")
     new = []
     for row in rows:
@@ -51,6 +49,12 @@ def main(argv):
     if not lines:
         raise SystemExit("El nodo respondió vacío; no se cambió nada.")
     saved = OUT.read_text(encoding="utf-8").splitlines() if OUT.exists() else []
+    if saved and lines[0].startswith("ms,") and saved[0] != lines[0]:
+        # Un firmware nuevo cambió las columnas: el archivo viejo se conserva con la fecha.
+        old = OUT.with_name(f"nodo_agro_hasta_{time.strftime('%Y%m%d_%H%M%S')}.csv")
+        os.replace(OUT, old)
+        print(f"Cambiaron las columnas: lo anterior quedó en {old}")
+        saved = []
     try:
         merged, added = merge(saved, lines)
     except ValueError as e:

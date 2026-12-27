@@ -15,7 +15,8 @@ Página del proyecto: <https://nodoagro.vercel.app> (código en el repo `nodo-ag
 | Registro en la PC y gráfico (`tools/`) | Hecho |
 | Módulo A, Fase 2: VPD, punto de rocío, hora por NTP y grados-día | Hecho |
 | Módulo A: registro en la placa, página web y actualización por Wi-Fi | Hecho |
-| Módulo A: semáforo y LCD, detección de fallas, Telegram, deep sleep | Planeado |
+| Módulo A: detección de falla del sensor de suelo | Programado, falta probar en la placa |
+| Módulo A: semáforo y LCD, Telegram, deep sleep | Planeado |
 | Módulo B: sensor de color ExG + servo | Planeado (hoy es un parpadeo de prueba) |
 
 Todo lo que dice "Planeado" se describe en la página, pero todavía no está en este firmware.
@@ -67,10 +68,16 @@ En Linux, si no podés abrir `/dev/ttyUSB0`, sumá tu usuario al grupo `dialout`
 Al arrancar imprime mensajes que empiezan con `#` y, a los 2 segundos, una fila de CSV cada 10 s (115200 baudios):
 
 ```
-ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum
+ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum,soil_disp,soil_estado
 ```
 
 - **Suelo:** se toman 16 muestras, se descartan las 3 más altas y las 3 más bajas, y se suaviza con una media exponencial (α = 0,2).
+- **Falla del sensor de suelo:** `soil_estado` dice `OK` o el motivo de la falla. Con falla, `soil_mv` se registra igual, pero `soil_ema_mv` y `soil_pct` quedan vacíos y la página muestra `ERROR_SENSOR`.
+  - `E_RANGO`: menos de 700 mV o más de 2780 mV (al aire da unos 2694).
+  - `E_RUIDO`: las muestras de una misma lectura difieren demasiado (`soil_disp`, límite provisorio de 600 mV).
+  - `E_SALTO`: subió más de 400 mV de golpe; la tierra no se seca así. Suele ser el sensor fuera de la tierra.
+  - `E_ESPERA`: ya mide bien, pero espera 6 lecturas buenas seguidas antes de volver a confiar.
+  - Límite conocido: si la placa arranca con el sensor al aire, no hay lectura anterior para comparar y lo toma como tierra seca.
 - **VPD y punto de rocío:** con la T y HR del DHT11; vacíos si el DHT11 no responde.
 - **Hora:** por Wi-Fi con NTP, en hora argentina (UTC-3). Sin red el nodo sigue midiendo, pero `hora_esp` y los grados-día quedan vacíos hasta que conecte.
 - **Grados-día (base 10 °C):** guarda la T máxima y mínima del día y, al cambiar el día, suma `(Tmax + Tmin)/2 − 10` al acumulado, que se guarda en la flash.
@@ -134,6 +141,7 @@ GitHub Actions (`.github/workflows/ci.yml`) corre los tests y compila los dos m�
 
 | Síntoma | Qué revisar |
 |---|---|
+| `ERROR_SENSOR` que no se va | Cables del capacitivo y que esté clavado. Si lo cambiaste de maceta, reiniciá la placa |
 | `t_dht_c` y `hr_dht` vacíos | Cable de datos en GPIO4, alimentación a 3V3, pull-up si es el sensor suelto |
 | `soil_pct` vacío | Falta calibrar (`p` lo confirma) |
 | `CAL ERROR` al calibrar | El sensor no está en la tierra o el cable de AOUT (GPIO34) está suelto |

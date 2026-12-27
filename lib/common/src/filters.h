@@ -40,7 +40,8 @@ struct Ema {
 #ifdef ARDUINO
 #include <Arduino.h>
 // Lee `n` muestras en milivoltios (ADC calibrado de fábrica) y devuelve la media recortada.
-inline float readMilliVoltsFiltered(uint8_t pin, size_t n = 16, size_t trim = 3) {
+// Si se pasa `spread`, deja ahí la diferencia entre la mayor y la menor muestra no descartada.
+inline float readMilliVoltsFiltered(uint8_t pin, size_t n = 16, size_t trim = 3, float *spread = nullptr) {
   uint32_t buf[32];
   if (n == 0) n = 1;
   if (n > 32) n = 32;
@@ -48,6 +49,9 @@ inline float readMilliVoltsFiltered(uint8_t pin, size_t n = 16, size_t trim = 3)
     buf[i] = analogReadMilliVolts(pin);
     delayMicroseconds(200);
   }
-  return trimmedMean(buf, n, trim);
+  float mean = trimmedMean(buf, n, trim);  // deja buf ordenado
+  if (2 * trim >= n) trim = 0;
+  if (spread) *spread = (float)(buf[n - trim - 1] - buf[trim]);
+  return mean;
 }
 #endif

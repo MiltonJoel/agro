@@ -11,10 +11,11 @@
 
 static WebServer server(80);
 static String header, lastRow;
-static bool started = false;
+static bool started = false, soilError = false;
 
 void webSetHeader(const char *h) { header = h; }
 void webSetLastRow(const String &row) { lastRow = row; }
+void webSetSoilError(bool error) { soilError = error; }
 
 // Separa una línea de CSV en sus campos (no hay comillas en nuestro CSV).
 static int splitCsv(const String &line, String *out, int max) {
@@ -39,7 +40,12 @@ static void handleRoot() {
             "<style>body{font-family:sans-serif;margin:16px;max-width:520px}"
             "td{padding:4px 10px;border-bottom:1px solid #ddd}td:last-child{text-align:right;font-weight:bold}"
             "a{display:inline-block;margin-top:14px;padding:10px 14px;background:#2e7d32;color:#fff;"
-            "text-decoration:none;border-radius:6px}</style></head><body><h2>Nodo agro</h2><table>");
+            "text-decoration:none;border-radius:6px}.e{background:#c62828;color:#fff;padding:10px;border-radius:6px}"
+            "</style></head><body><h2>Nodo agro</h2>");
+  if (soilError)
+    html += F("<p class=e><b>ERROR_SENSOR</b>: la humedad de suelo no es confiable. "
+              "Revis&aacute; los cables y que el sensor est&eacute; clavado.</p>");
+  html += F("<table>");
   for (int i = 0; i < nn && i < nv; i++) {
     html += "<tr><td>" + names[i] + "</td><td>" + (values[i].length() ? values[i] : String("-")) + "</td></tr>";
   }

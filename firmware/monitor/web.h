@@ -7,4 +7,5 @@
 
 void webSetHeader(const char *header);  // encabezado del CSV, para mostrar cada valor con su nombre
 void webSetLastRow(const String &row);  // última fila medida
+void webSetSoilError(bool error);        // muestra u oculta el cartel de ERROR_SENSOR
 void webLoop();                         // llamar en cada vuelta de loop(): arranca y atiende el servidor y la OTA

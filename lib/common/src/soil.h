@@ -27,3 +27,49 @@ inline float soilPercent(const SoilCal &cal, float mv) {
 inline bool soilCalAcceptable(float dryMv, float wetMv) {
   return !isnan(dryMv) && !isnan(wetMv) && fabsf(wetMv - dryMv) >= SOIL_CAL_MIN_SPAN_MV;
 }
+
+// ---- Detección de fallas del sensor de suelo --------------------------------
+// Objetivo: que un cable suelto no se lea como "tierra seca". Límites elegidos con el registro
+// del 26-27 dic 2026: tierra 948-1243 mV, aire 2694 mV, agua 968 mV y falla real ~2966 mV.
+constexpr float SOIL_MIN_VALID_MV = 700.0f;    // menos que esto: sin alimentación o cable suelto
+constexpr float SOIL_MAX_VALID_MV = 2780.0f;   // más que esto: por encima del aire, no es tierra
+constexpr float SOIL_MAX_SPREAD_MV = 600.0f;   // PROVISORIO: diferencia entre las muestras de una lectura
+constexpr float SOIL_MAX_RISE_MV = 400.0f;     // la tierra no se seca de golpe entre dos lecturas
+constexpr int   SOIL_GOOD_TO_RECOVER = 6;      // lecturas buenas seguidas para volver a confiar (1 min)
+
+enum class SoilStatus { Ok, Range, Noise, Jump, Recovering };
+
+inline const char *soilStatusName(SoilStatus s) {
+  switch (s) {
+    case SoilStatus::Ok:         return "OK";
+    case SoilStatus::Range:      return "E_RANGO";
+    case SoilStatus::Noise:      return "E_RUIDO";
+    case SoilStatus::Jump:       return "E_SALTO";
+    case SoilStatus::Recovering: return "E_ESPERA";
+  }
+  return "";
+}
+
+inline bool soilInRange(float mv) {
+  return !isnan(mv) && mv >= SOIL_MIN_VALID_MV && mv <= SOIL_MAX_VALID_MV;
+}
+
+// Revisa cada lectura. Una sola mala alcanza para marcar falla; para salir hacen falta
+// SOIL_GOOD_TO_RECOVER buenas seguidas, porque un cable flojo va y viene.
+// Solo se mira el salto hacia arriba: hacia abajo es un riego, que sí es de golpe.
+struct SoilGuard {
+  float ref = NAN;   // última lectura confiable, suavizada
+  int good = SOIL_GOOD_TO_RECOVER;
+
+  SoilStatus check(float mv, float spreadMv) {
+    SoilStatus bad = SoilStatus::Ok;
+    if (!soilInRange(mv)) bad = SoilStatus::Range;
+    else if (spreadMv > SOIL_MAX_SPREAD_MV) bad = SoilStatus::Noise;
+    else if (!isnan(ref) && mv - ref > SOIL_MAX_RISE_MV) bad = SoilStatus::Jump;
+    if (bad != SoilStatus::Ok) { good = 0; return bad; }
+    if (good < SOIL_GOOD_TO_RECOVER && ++good < SOIL_GOOD_TO_RECOVER) return SoilStatus::Recovering;
+    ref = isnan(ref) ? mv : 0.2f * mv + 0.8f * ref;
+    return SoilStatus::Ok;
+  }
+  void reset() { ref = NAN; good = SOIL_GOOD_TO_RECOVER; }
+};

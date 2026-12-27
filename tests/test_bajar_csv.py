@@ -24,8 +24,6 @@ class MergeTest(unittest.TestCase):
     def test_bad_answers_are_rejected(self):
         with self.assertRaises(ValueError):
             merge([], ["<html>"])
-        with self.assertRaises(ValueError):
-            merge([H], ["ms,otra", "1,2"])
 
 
 if __name__ == "__main__":

@@ -31,6 +31,7 @@ Ema soilEma(EMA_ALPHA);
 Ema lm35Ema(EMA_ALPHA);  // el LM35 leído por el ADC del ESP32 salta ±2-3 °C entre lecturas
 
 SoilCal cal;
+SoilGuard soilGuard;     // detecta cable suelto o sensor fuera de la tierra (soil.h)
 
 enum class CalStep { Idle, WaitDry, WaitWet };
 CalStep calStep = CalStep::Idle;
@@ -38,8 +39,8 @@ CalStep calStep = CalStep::Idle;
 // ---- Sensores -------------------------------------------------------------
 // El capacitivo está siempre alimentado (no tiene metal expuesto, no se corroe),
 // así que solo se lee. Su salida es inversa: más seco = más voltaje.
-float readSoilMv() {
-  return readMilliVoltsFiltered(PIN_CAP_SIGNAL, ADC_SAMPLES, ADC_TRIM);
+float readSoilMv(float *spread = nullptr) {
+  return readMilliVoltsFiltered(PIN_CAP_SIGNAL, ADC_SAMPLES, ADC_TRIM, spread);
 }
 
 // LM35: 10 mV por °C. Con atenuación 0 dB el ADC mide ~0-950 mV con más resolución.
@@ -106,7 +107,7 @@ void updateGdd(const struct tm &now, float tC) {
 
 // ---- CSV ------------------------------------------------------------------
 // El script tools/log_serial.py conoce este encabezado: si cambia, actualizalo allá también.
-const char *CSV_HEADER = "ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum";
+const char *CSV_HEADER = "ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum,soil_disp,soil_estado";
 void printHeader() { Serial.println(CSV_HEADER); }
 
 // ---- Calibración ----------------------------------------------------------
@@ -156,8 +157,8 @@ void calAdvance() {
     case CalStep::WaitWet: {
       float wet = captureCalPoint();
       Serial.printf("# CAL mojado = %.0f mV\n", wet);
-      if (!soilCalAcceptable(cal.dryMv, wet)) {
-        Serial.println("# CAL ERROR: seco y mojado casi iguales (<200 mV). Revisa el cableado y repeti.");
+      if (!soilInRange(cal.dryMv) || !soilInRange(wet) || !soilCalAcceptable(cal.dryMv, wet)) {
+        Serial.println("# CAL ERROR: lectura fuera de rango, o seco y mojado casi iguales (<200 mV). Revisa el cableado y repeti.");
         loadCal();  // vuelve a la calibración anterior
       } else {
         cal.wetMv = wet;
@@ -165,6 +166,8 @@ void calAdvance() {
         Serial.println("# CAL guardada en la flash");
       }
       calStep = CalStep::Idle;
+      soilGuard.reset();  // se movió el sensor: la referencia anterior ya no vale
+      soilEma.reset();
       printCal();
       break;
     }
@@ -215,13 +218,29 @@ void addField(String &row, float v, int decimals) {
 }
 
 void sampleAndPrint() {
-  float soilMv = NAN, soilEmaMv = NAN, soilPct = NAN;
+  float soilMv = NAN, soilEmaMv = NAN, soilPct = NAN, soilSpread = NAN;
+  const char *soilState = "";
+  bool stateChanged = false;
   float tDht = NAN, hrDht = NAN, tLm35 = NAN, luzMv = NAN, luzPct = NAN;
 
 #if USE_SOIL_CAP
-  soilMv = readSoilMv();
-  soilEmaMv = soilEma.update(soilMv);
-  soilPct = soilPercent(cal, soilEmaMv);
+  // Con falla, el crudo se registra igual, pero no entra al filtro y el % queda vacío:
+  // así ninguna decisión de riego puede usar una lectura mala.
+  static SoilStatus lastStatus = SoilStatus::Ok;
+  soilMv = readSoilMv(&soilSpread);
+  SoilStatus status = soilGuard.check(soilMv, soilSpread);
+  soilState = soilStatusName(status);
+  if (status == SoilStatus::Ok) {
+    if (lastStatus != SoilStatus::Ok) soilEma.reset();  // al volver, arranca de la lectura nueva
+    soilEmaMv = soilEma.update(soilMv);
+    soilPct = soilPercent(cal, soilEmaMv);
+  }
+  bool wasOk = lastStatus == SoilStatus::Ok, isOk = status == SoilStatus::Ok;
+  stateChanged = wasOk != isOk;
+  if (stateChanged)
+    Serial.println(isOk ? "# SUELO: sensor OK otra vez" : "# SUELO: ERROR_SENSOR, revisa cables y que este clavado");
+  webSetSoilError(!isOk);
+  lastStatus = status;
 #endif
 #if USE_DHT
   tDht = dht.readTemperature();   // NAN si el DHT11 no responde
@@ -261,12 +280,16 @@ void sampleAndPrint() {
   addField(row, hasTime ? gdd.tmax : NAN, 1);
   addField(row, hasTime ? gdd.tmin : NAN, 1);
   addField(row, hasTime ? gdd.acum : NAN, 1);
+  addField(row, soilSpread, 0);
+  row += ',';
+  row += soilState;
 
   Serial.println(row);
   webSetLastRow(row);
   static uint32_t lastLog = 0;
   static bool logged = false;
-  if (!logged || millis() - lastLog >= LOG_PERIOD_MS) {  // a la flash, una por minuto
+  // A la flash, una por minuto y además cada vez que el sensor de suelo falla o vuelve.
+  if (!logged || stateChanged || millis() - lastLog >= LOG_PERIOD_MS) {
     logged = true;
     lastLog = millis();
     logAppend(row);

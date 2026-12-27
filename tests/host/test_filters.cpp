@@ -4,6 +4,7 @@
 // o simplemente: make test
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 #include "filters.h"
 #include "soil.h"
 
@@ -69,7 +70,32 @@ static void test_cal_acceptable() {
   CHECK(!soilCalAcceptable(2800, NAN));
 }
 
+static SoilStatus feed(SoilGuard &g, float mv) { return g.check(mv, 60.0f); }
+
+static void test_soil_guard() {
+  // Falla real del 27 dic 2026, 11:56 a 11:59: el contacto iba y venía.
+  SoilGuard g;
+  for (float mv : {1099.0f, 1113.0f, 1128.0f}) CHECK(feed(g, mv) == SoilStatus::Ok);
+  CHECK(feed(g, 2911) == SoilStatus::Range);
+  CHECK(feed(g, 1098) == SoilStatus::Recovering);   // una buena no alcanza
+  CHECK(feed(g, 636) == SoilStatus::Range);
+  CHECK(feed(g, 1956) == SoilStatus::Jump);         // dentro del rango, pero salto imposible
+  CHECK(feed(g, 2966) == SoilStatus::Range);
+  for (int i = 0; i < SOIL_GOOD_TO_RECOVER - 1; i++) CHECK(feed(g, 1120) == SoilStatus::Recovering);
+  CHECK(feed(g, 1120) == SoilStatus::Ok);
+
+  CHECK(feed(g, 948) == SoilStatus::Ok);            // riego: baja de golpe y es válido
+  CHECK(feed(g, 2694) == SoilStatus::Jump);         // sacado de la tierra
+  CHECK(g.check(1000, SOIL_MAX_SPREAD_MV + 1) == SoilStatus::Noise);
+  CHECK(g.check(NAN, 0) == SoilStatus::Range);
+
+  g.reset();
+  CHECK(feed(g, 2694) == SoilStatus::Ok);           // recién prendido al aire: no hay referencia
+  for (float mv = 1100; mv < 2600; mv += 1) { if (mv == 1100) g.reset(); CHECK(feed(g, mv) == SoilStatus::Ok); }  // secado lento
+}
+
 int main() {
+  test_soil_guard();
   test_trimmed_mean();
   test_ema();
   test_soil_percent();
