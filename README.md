@@ -13,7 +13,8 @@ Página del proyecto: <https://nodoagro.vercel.app> (código en el repo `nodo-ag
 |---|---|
 | Módulo A, Fase 1: lectura de sensores, filtros, calibración, CSV por serie | Hecho |
 | Registro en la PC y gráfico (`tools/`) | Hecho |
-| Módulo A, Fase 2: VPD, punto de rocío, hora por NTP y grados-día | Hecho (falta probar en la placa) |
+| Módulo A, Fase 2: VPD, punto de rocío, hora por NTP y grados-día | Hecho |
+| Módulo A: registro en la placa, página web y actualización por Wi-Fi | Hecho |
 | Módulo A: semáforo y LCD, detección de fallas, Telegram, deep sleep | Planeado |
 | Módulo B: sensor de color ExG + servo | Planeado (hoy es un parpadeo de prueba) |
 
@@ -22,7 +23,7 @@ Todo lo que dice "Planeado" se describe en la página, pero todavía no está en
 ## Estructura
 
 ```
-firmware/monitor/   Módulo A: main.cpp, config.h (pines y sensores), agro.cpp (VPD, rocío, grados-día), reloj.cpp (Wi-Fi y NTP)
+firmware/monitor/   Módulo A: main.cpp, config.h (pines y sensores), agro.cpp (VPD, rocío, grados-día), reloj.cpp (Wi-Fi y NTP), registro.cpp (CSV en la flash), web.cpp (página y OTA)
 firmware/spray/     Módulo B (por ahora, parpadeo de prueba)
 lib/common/src/     Código compartido: filters.h (media recortada, EMA), soil.h (calibración)
 include/            secrets.example.h (secrets.h no se versiona)
@@ -91,6 +92,14 @@ Se guarda en la flash y sobrevive a los reinicios. Si seco y mojado quedan a men
 | `g` | Pone los grados-día en cero (el día que se planta) |
 | `h` | Vuelve a imprimir el encabezado del CSV |
 
+## Usarlo sin la PC (Wi-Fi)
+
+Con la placa en un cargador USB y conectada a la red de la casa:
+
+- **Página:** `http://nodo-agro.local/` (o la IP que imprime al arrancar) muestra la última lectura y se actualiza cada 10 s. Solo se ve desde la misma red y no pide contraseña.
+- **Datos:** `http://nodo-agro.local/datos.csv` baja el registro guardado en la placa, una fila por minuto. Quedan entre los últimos 4 y 8 días; lo más viejo se borra solo. No trae la columna `hora` de la PC: la hora está en `hora_esp`.
+- **Actualizar el firmware:** `pio run -e monitor_ota -t upload`. Pide la contraseña de `OTA_PASSWORD` (en `include/secrets.h`), que también va en `secrets.ini` (copia de `secrets.example.ini`).
+
 ## Registrar y graficar en la PC
 
 ```bash
@@ -118,7 +127,7 @@ GitHub Actions (`.github/workflows/ci.yml`) corre los tests y compila los dos m�
 
 ## Credenciales
 
-`include/secrets.h` (copia de `secrets.example.h`) guarda la red Wi-Fi y el bot de Telegram. Está en `.gitignore`: nunca lo subas. El módulo A usa la red Wi-Fi para tomar la hora.
+`include/secrets.h` (copia de `secrets.example.h`) guarda la red Wi-Fi y el bot de Telegram. Está en `.gitignore`: nunca lo subas. El módulo A usa la red Wi-Fi para la hora, la página web y la actualización. `secrets.ini` tampoco se sube.
 
 ## Problemas comunes
 

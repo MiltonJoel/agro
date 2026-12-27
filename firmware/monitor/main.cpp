@@ -17,6 +17,8 @@
 #include "config.h"
 #include "agro.h"
 #include "reloj.h"
+#include "registro.h"
+#include "web.h"
 
 #if USE_DHT
 #include <DHT.h>
@@ -104,9 +106,8 @@ void updateGdd(const struct tm &now, float tC) {
 
 // ---- CSV ------------------------------------------------------------------
 // El script tools/log_serial.py conoce este encabezado: si cambia, actualizalo allá también.
-void printHeader() {
-  Serial.println("ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum");
-}
+const char *CSV_HEADER = "ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum";
+void printHeader() { Serial.println(CSV_HEADER); }
 
 // ---- Calibración ----------------------------------------------------------
 void loadCal() {
@@ -207,10 +208,10 @@ void handleSerial() {
   }
 }
 
-// Imprime un valor o deja la celda vacía si es NAN (sensor deshabilitado o con falla).
-void printField(float v, int decimals) {
-  Serial.print(',');
-  if (!isnan(v)) Serial.print(v, decimals);
+// Agrega un valor a la fila, o deja la celda vacía si es NAN (sensor deshabilitado o con falla).
+void addField(String &row, float v, int decimals) {
+  row += ',';
+  if (!isnan(v)) row += String(v, (unsigned int)decimals);
 }
 
 void sampleAndPrint() {
@@ -234,32 +235,42 @@ void sampleAndPrint() {
   luzPct = constrain(luzMv / 3300.0f * 100.0f, 0.0f, 100.0f);
 #endif
 
-  Serial.print(millis());
-  printField(soilMv, 0);
-  printField(soilEmaMv, 0);
-  printField(soilPct, 1);
-  printField(tDht, 1);
-  printField(hrDht, 0);
-  printField(tLm35, 1);
-  printField(luzMv, 0);
-  printField(luzPct, 1);
-  printField(vpdKpa(tDht, hrDht), 2);
-  printField(dewPointC(tDht, hrDht), 1);
+  // La fila se arma completa y después va a tres lados: serial, página web y memoria.
+  String row(millis());
+  addField(row, soilMv, 0);
+  addField(row, soilEmaMv, 0);
+  addField(row, soilPct, 1);
+  addField(row, tDht, 1);
+  addField(row, hrDht, 0);
+  addField(row, tLm35, 1);
+  addField(row, luzMv, 0);
+  addField(row, luzPct, 1);
+  addField(row, vpdKpa(tDht, hrDht), 2);
+  addField(row, dewPointC(tDht, hrDht), 1);
 
   // Hora del ESP32 y grados-día: vacíos hasta que llegue la hora por NTP.
   struct tm now;
   bool hasTime = localNow(now);
-  Serial.print(',');
+  row += ',';
   if (hasTime) {
     char buf[20];
     strftime(buf, sizeof buf, "%Y-%m-%d %H:%M:%S", &now);
-    Serial.print(buf);
+    row += buf;
     updateGdd(now, tDht);
   }
-  printField(hasTime ? gdd.tmax : NAN, 1);
-  printField(hasTime ? gdd.tmin : NAN, 1);
-  printField(hasTime ? gdd.acum : NAN, 1);
-  Serial.println();
+  addField(row, hasTime ? gdd.tmax : NAN, 1);
+  addField(row, hasTime ? gdd.tmin : NAN, 1);
+  addField(row, hasTime ? gdd.acum : NAN, 1);
+
+  Serial.println(row);
+  webSetLastRow(row);
+  static uint32_t lastLog = 0;
+  static bool logged = false;
+  if (!logged || millis() - lastLog >= LOG_PERIOD_MS) {  // a la flash, una por minuto
+    logged = true;
+    lastLog = millis();
+    logAppend(row);
+  }
 }
 
 // ---- Arduino --------------------------------------------------------------
@@ -283,6 +294,8 @@ void setup() {
   loadCal();
   loadGdd();
   startClock();
+  webSetHeader(CSV_HEADER);
+  if (!logBegin(CSV_HEADER)) Serial.println("# REGISTRO: no se pudo abrir la memoria (se sigue midiendo)");
   Serial.printf("# modulo %s agro v%s - Fase 1 sensado\n", MODULE_NAME, AGRO_VERSION);
   Serial.printf("# sensores: capacitivo=%d dht11=%d lm35=%d luz=%d\n", USE_SOIL_CAP, USE_DHT, USE_LM35, USE_LDR);
   printCal();
@@ -296,6 +309,7 @@ void loop() {
 
   handleSerial();
   reportClockStatus();
+  webLoop();
   if (buttonPressed()) calAdvance();
 
   // La primera lectura espera FIRST_SAMPLE_MS desde el arranque: antes, el DHT11 todavía

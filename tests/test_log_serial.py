@@ -63,7 +63,7 @@ class CsvLoggerTest(unittest.TestCase):
 class HeaderMatchesFirmwareTest(unittest.TestCase):
     def test_default_header_matches_firmware(self):
         src = (pathlib.Path(__file__).resolve().parent.parent / "firmware/monitor/main.cpp").read_text()
-        self.assertIn(f'Serial.println("{DEFAULT_HEADER}");', src)
+        self.assertIn(f'CSV_HEADER = "{DEFAULT_HEADER}";', src)
 
 
 if __name__ == "__main__":

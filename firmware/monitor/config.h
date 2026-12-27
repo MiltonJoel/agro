@@ -32,3 +32,8 @@ constexpr float    EMA_ALPHA        = 0.2f;
 // ---- Hora y cultivo -------------------------------------------------------
 #define TZ_INFO "<-03>3"                      // Argentina: UTC-3, sin horario de verano
 constexpr float T_BASE_C = 10.0f;             // temperatura base de la albahaca para grados-día
+
+// ---- Registro en la placa y red ---------------------------------------------
+constexpr uint32_t LOG_PERIOD_MS = 60000;         // una fila guardada en la flash por minuto
+constexpr size_t   LOG_MAX_BYTES = 600 * 1024;    // al pasar esto, el archivo rota (quedan dos)
+#define OTA_HOSTNAME "nodo-agro"                   // nombre en la red: http://nodo-agro.local/

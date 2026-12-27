@@ -6,3 +6,6 @@
 #define WIFI_PASSWORD "tu-clave"
 #define TELEGRAM_BOT_TOKEN "123456:ABC..."
 #define TELEGRAM_CHAT_ID "123456789"
+
+// Contraseña para actualizar el firmware por Wi-Fi (OTA). Tiene que coincidir con secrets.ini.
+#define OTA_PASSWORD "cambiame"
