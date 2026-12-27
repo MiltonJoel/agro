@@ -15,7 +15,7 @@ Página del proyecto: <https://nodoagro.vercel.app> (código en el repo `nodo-ag
 | Registro en la PC y gráfico (`tools/`) | Hecho |
 | Módulo A, Fase 2: VPD, punto de rocío, hora por NTP y grados-día | Hecho |
 | Módulo A: registro en la placa, página web y actualización por Wi-Fi | Hecho |
-| Módulo A: detección de falla del sensor de suelo | Programado, falta probar en la placa |
+| Módulo A: detección de falla del sensor de suelo | Hecho, probado desconectando el cable |
 | Módulo A: semáforo y LCD, Telegram, deep sleep | Planeado |
 | Módulo B: sensor de color ExG + servo | Planeado (hoy es un parpadeo de prueba) |
 
@@ -74,7 +74,7 @@ ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,r
 - **Suelo:** se toman 16 muestras, se descartan las 3 más altas y las 3 más bajas, y se suaviza con una media exponencial (α = 0,2).
 - **Falla del sensor de suelo:** `soil_estado` dice `OK` o el motivo de la falla. Con falla, `soil_mv` se registra igual, pero `soil_ema_mv` y `soil_pct` quedan vacíos y la página muestra `ERROR_SENSOR`.
   - `E_RANGO`: menos de 700 mV o más de 2780 mV (al aire da unos 2694).
-  - `E_RUIDO`: las muestras de una misma lectura difieren demasiado (`soil_disp`, límite provisorio de 600 mV).
+  - `E_RUIDO`: las muestras de una misma lectura difieren demasiado (`soil_disp`, más de 300 mV; lo normal es 50 a 120). Es la que detecta el cable AOUT suelto: en la prueba dio 930 mV de promedio, que parecería tierra mojada, pero 1523 de dispersión.
   - `E_SALTO`: subió más de 400 mV de golpe; la tierra no se seca así. Suele ser el sensor fuera de la tierra.
   - `E_ESPERA`: ya mide bien, pero espera 6 lecturas buenas seguidas antes de volver a confiar.
   - Límite conocido: si la placa arranca con el sensor al aire, no hay lectura anterior para comparar y lo toma como tierra seca.
