@@ -1,6 +1,7 @@
 // Tests en la PC de las cuentas agronómicas (firmware/monitor/agro.cpp): make test
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include "agro.h"
 
 static int failures = 0, checks = 0;
@@ -24,6 +25,16 @@ static void test_dew_point() {
   CHECK(std::isnan(dewPointC(NAN, 50.0f)));
 }
 
+static void test_dht_status() {
+  CHECK(!std::strcmp(dhtStatus(27, 45), "OK"));
+  CHECK(!std::strcmp(dhtStatus(27, 20), "OK"));
+  CHECK(!std::strcmp(dhtStatus(27, 90), "OK"));
+  CHECK(!std::strcmp(dhtStatus(30, 11), "HR_BAJA"));
+  CHECK(!std::strcmp(dhtStatus(20, 95), "HR_ALTA"));
+  CHECK(!std::strcmp(dhtStatus(NAN, NAN), "SIN_DATO"));
+  CHECK(!std::strcmp(dhtStatus(27, NAN), "SIN_DATO"));
+}
+
 static void test_gdd() {
   CHECK_NEAR(gddDay(30.0f, 20.0f, 10.0f), 15.0f, 1e-6);
   CHECK_NEAR(gddDay(12.0f, 4.0f, 10.0f), 0.0f, 1e-6);   // día frío: nunca negativo
@@ -34,6 +45,7 @@ int main() {
   test_vpd();
   test_dew_point();
   test_gdd();
+  test_dht_status();
   std::printf("%d/%d checks OK\n", checks - failures, checks);
   return failures ? 1 : 0;
 }

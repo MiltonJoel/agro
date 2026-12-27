@@ -68,7 +68,7 @@ En Linux, si no podés abrir `/dev/ttyUSB0`, sumá tu usuario al grupo `dialout`
 Al arrancar imprime mensajes que empiezan con `#` y, a los 2 segundos, una fila de CSV cada 10 s (115200 baudios):
 
 ```
-ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum,soil_disp,soil_estado
+ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum,soil_disp,soil_estado,dht_estado
 ```
 
 - **Suelo:** se toman 16 muestras, se descartan las 3 más altas y las 3 más bajas, y se suaviza con una media exponencial (α = 0,2).
@@ -78,7 +78,7 @@ ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,r
   - `E_SALTO`: subió más de 400 mV de golpe; la tierra no se seca así. Suele ser el sensor fuera de la tierra.
   - `E_ESPERA`: ya mide bien, pero espera 6 lecturas buenas seguidas antes de volver a confiar.
   - Límite conocido: si la placa arranca con el sensor al aire, no hay lectura anterior para comparar y lo toma como tierra seca.
-- **VPD y punto de rocío:** con la T y HR del DHT11; vacíos si el DHT11 no responde.
+- **VPD y punto de rocío:** con la T y HR del DHT11. `dht_estado` dice si son confiables: `OK`; `SIN_DATO` (no respondió, quedan vacíos); `HR_BAJA` o `HR_ALTA` (HR fuera de 20 a 90 %, lo que mide el DHT11: la T sirve, pero el VPD y el rocío son aproximados y no se deben usar para decidir el riego).
 - **Hora:** por Wi-Fi con NTP, en hora argentina (UTC-3). Sin red el nodo sigue midiendo, pero `hora_esp` y los grados-día quedan vacíos hasta que conecte.
 - **Grados-día (base 10 °C):** guarda la T máxima y mínima del día y, al cambiar el día, suma `(Tmax + Tmin)/2 − 10` al acumulado, que se guarda en la flash.
 - `soil_pct` queda vacío hasta que calibres.

@@ -9,7 +9,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "tools")
 from log_serial import DEFAULT_HEADER, CsvLogger  # noqa: E402
 
 FIXED = dt.datetime(2026, 12, 23, 10, 30, 0)
-ROW = "12000,2100,2105,43.2,24.1,55,23.8,1800,54.5,1.34,14.6,2026-12-23 10:30:00,25.0,21.0,13.0,60,OK"
+ROW = "12000,2100,2105,43.2,24.1,55,23.8,1800,54.5,1.34,14.6,2026-12-23 10:30:00,25.0,21.0,13.0,60,OK,OK"
 
 
 def make():
@@ -46,7 +46,7 @@ class CsvLoggerTest(unittest.TestCase):
 
     def test_empty_cells_are_kept(self):
         lg, out = make()
-        row = "22000,2100,2105,,,,23.8,1800,54.5,,,,,,,60,OK"  # DHT sin respuesta, sin calibrar y sin hora
+        row = "22000,2100,2105,,,,23.8,1800,54.5,,,,,,,60,OK,SIN_DATO"  # DHT sin respuesta, sin calibrar y sin hora
         self.assertEqual(lg.feed(row), row)
         self.assertTrue(out.getvalue().endswith("," + row + "\n"))
 

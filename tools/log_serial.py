@@ -19,7 +19,7 @@ import sys
 
 # Tiene que coincidir con printHeader() en firmware/monitor/main.cpp.
 DEFAULT_HEADER = ("ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,"
-                  "vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum,soil_disp,soil_estado")
+                  "vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum,soil_disp,soil_estado,dht_estado")
 
 
 class CsvLogger:

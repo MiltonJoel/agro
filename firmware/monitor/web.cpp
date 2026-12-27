@@ -46,8 +46,16 @@ static void handleRoot() {
     html += F("<p class=e><b>ERROR_SENSOR</b>: la humedad de suelo no es confiable. "
               "Revis&aacute; los cables y que el sensor est&eacute; clavado.</p>");
   html += F("<table>");
+  String dht;
+  for (int i = 0; i < nn && i < nv; i++) if (names[i] == "dht_estado") dht = values[i];
   for (int i = 0; i < nn && i < nv; i++) {
-    html += "<tr><td>" + names[i] + "</td><td>" + (values[i].length() ? values[i] : String("-")) + "</td></tr>";
+    String v = values[i].length() ? values[i] : String("N/A");
+    // HR fuera de lo que mide el DHT11: no mostrar como exacto un número que no lo es.
+    if (dht == "HR_BAJA" || dht == "HR_ALTA") {
+      if (names[i] == "hr_dht") v = dht == "HR_BAJA" ? "HR&lt;20" : "HR&gt;90";
+      if (names[i] == "vpd_kpa" || names[i] == "rocio_c") v += " (aprox.)";
+    }
+    html += "<tr><td>" + names[i] + "</td><td>" + v + "</td></tr>";
   }
   html += F("</table><p>Registro guardado en la placa: ");
   html += String(logBytes() / 1024) + " KB. Se actualiza sola cada 10 s.</p>";

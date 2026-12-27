@@ -107,7 +107,7 @@ void updateGdd(const struct tm &now, float tC) {
 
 // ---- CSV ------------------------------------------------------------------
 // El script tools/log_serial.py conoce este encabezado: si cambia, actualizalo allá también.
-const char *CSV_HEADER = "ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum,soil_disp,soil_estado";
+const char *CSV_HEADER = "ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,rocio_c,hora_esp,tmax_hoy,tmin_hoy,gdd_acum,soil_disp,soil_estado,dht_estado";
 void printHeader() { Serial.println(CSV_HEADER); }
 
 // ---- Calibración ----------------------------------------------------------
@@ -283,6 +283,10 @@ void sampleAndPrint() {
   addField(row, soilSpread, 0);
   row += ',';
   row += soilState;
+  row += ',';
+#if USE_DHT
+  row += dhtStatus(tDht, hrDht);
+#endif
 
   Serial.println(row);
   webSetLastRow(row);

@@ -2,6 +2,13 @@
 #include <math.h>
 #include "agro.h"
 
+const char *dhtStatus(float tC, float hr) {
+  if (isnan(tC) || isnan(hr)) return "SIN_DATO";
+  if (hr < DHT_HR_MIN) return "HR_BAJA";
+  if (hr > DHT_HR_MAX) return "HR_ALTA";
+  return "OK";
+}
+
 float vpdKpa(float tC, float hr) {
   if (isnan(tC) || isnan(hr)) return NAN;
   float es = 0.6108f * expf(17.27f * tC / (tC + 237.3f));  // presión de saturación (kPa)
