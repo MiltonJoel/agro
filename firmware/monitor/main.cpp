@@ -32,7 +32,7 @@ Ema soilEma(EMA_ALPHA);
 Ema lm35Ema(EMA_ALPHA);  // el LM35 leído por el ADC del ESP32 salta ±2-3 °C entre lecturas
 
 SoilCal cal;
-RiegoMachine riego(RIEGO_PRONTO_PCT, RIEGO_REGAR_PCT, RIEGO_HIST_PCT);
+RiegoMachine riego(RIEGO_PRONTO_PCT, RIEGO_REGAR_PCT, RIEGO_HIST_PCT, RIEGO_CONFIRMAR);
 SoilGuard soilGuard;     // detecta cable suelto o sensor fuera de la tierra (soil.h)
 
 enum class CalStep { Idle, WaitDry, WaitWet };
@@ -348,6 +348,7 @@ void loop() {
   static bool first = true;
 
   handleSerial();
+  keepWifi();
   reportClockStatus();
   webLoop();
   if (buttonPressed()) calAdvance();

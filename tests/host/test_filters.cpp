@@ -110,6 +110,17 @@ static void test_riego() {
   CHECK(r.update(75) == Riego::Ok);
   CHECK(r.update(40) == Riego::Regar);
   CHECK(r.update(95) == Riego::Ok);         // riego: pasa directo a OK
+  // Caso real del 28 dic 2026: placa recién prendida con el sensor mal clavado un par de minutos.
+  RiegoMachine c(70, 60, 5, 60);
+  for (int i = 0; i < 12; i++) CHECK(c.update(25) == Riego::SinDato);
+  CHECK(c.update(76) == Riego::Ok);
+  for (int i = 0; i < 59; i++) CHECK(c.update(50) == Riego::Ok);    // todavía sin confirmar
+  CHECK(c.update(50) == Riego::Regar);                              // 10 min sostenidos
+  CHECK(c.update(90) == Riego::Ok);                                 // riego: enseguida
+  for (int i = 0; i < 59; i++) c.update(50);
+  CHECK(c.update(90) == Riego::Ok);                                 // se corta y la cuenta vuelve a cero
+  CHECK(c.update(50) == Riego::Ok);
+
   RiegoMachine fresh(70, 60, 5);
   CHECK(fresh.update(62) == Riego::Pronto); // recién prendido, sin historia
 }

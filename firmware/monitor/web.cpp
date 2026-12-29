@@ -5,6 +5,7 @@
 #include <LittleFS.h>
 #include "web.h"
 #include "registro.h"
+#include "reloj.h"
 #include "config.h"
 #include "common.h"
 #include "secrets.h"
@@ -71,6 +72,7 @@ static void handleRoot() {
   }
   html += F("</table><p>Registro guardado en la placa: ");
   html += String(logBytes() / 1024) + " KB. Se actualiza sola cada 10 s.</p>";
+  html += "<p>" + wifiSummary() + "</p>";
   html += F("<a href='/datos.csv'>Bajar CSV</a></body></html>");
   server.send(200, "text/html", html);
 }
