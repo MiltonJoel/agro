@@ -290,7 +290,7 @@ void sampleAndPrint() {
   row += dhtStatus(tDht, hrDht);
 #endif
 
-  // Semáforo: soilPct es NAN si el sensor falla, así que nunca pide riego con un dato malo.
+  // Aviso de riego: soilPct es NAN si el sensor falla, así que nunca pide riego con un dato malo.
   static Riego lastRiego = Riego::SinDato;
   Riego r = riego.update(soilPct);
   if (r != lastRiego) {
@@ -305,7 +305,7 @@ void sampleAndPrint() {
   webSetLastRow(row);
   static uint32_t lastLog = 0;
   static bool logged = false;
-  // A la flash, una por minuto y además cada vez que cambia el semáforo o falla el sensor de suelo.
+  // A la flash, una por minuto y además cada vez que cambia el aviso de riego o falla el sensor de suelo.
   if (!logged || stateChanged || millis() - lastLog >= LOG_PERIOD_MS) {
     logged = true;
     lastLog = millis();

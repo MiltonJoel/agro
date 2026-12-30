@@ -1,4 +1,4 @@
-// Semáforo de riego con histéresis. Decide solo con la humedad de suelo (% del capacitivo):
+// Aviso de riego con histéresis. Decide solo con la humedad de suelo (% del capacitivo):
 // el VPD no participa, porque el DHT11 suele estar fuera de su rango de medición.
 // Sin dependencias de Arduino (se prueba en la PC).
 #pragma once

@@ -42,17 +42,23 @@ static void handleRoot() {
             "td{padding:4px 10px;border-bottom:1px solid #ddd}td:last-child{text-align:right;font-weight:bold}"
             "a{display:inline-block;margin-top:14px;padding:10px 14px;background:#2e7d32;color:#fff;"
             "text-decoration:none;border-radius:6px}.e{background:#c62828;color:#fff;padding:10px;border-radius:6px}"
+            ".r{border:2px solid #333;padding:14px;border-radius:6px;font-size:22px}"
             "</style></head><body><h2>Nodo agro</h2>");
-  String dht, riego;
+  String dht, riego, pct;
   for (int i = 0; i < nn && i < nv; i++) {
     if (names[i] == "dht_estado") dht = values[i];
     if (names[i] == "riego") riego = values[i];
+    if (names[i] == "soil_pct") pct = values[i];
   }
   if (riego.length()) {
-    const char *color = riego == "OK" ? "#2e7d32" : riego == "PRONTO" ? "#f9a825" : riego == "REGAR" ? "#c62828" : "#616161";
-    html += String("<p style='background:") + color + ";color:" + (riego == "PRONTO" ? "#000" : "#fff") +
-            ";padding:14px;border-radius:6px;font-size:22px'>Riego: <b>" +
-            (riego == "SIN_DATO" ? String("sin dato") : riego) + "</b></p>";
+    // Lo dice en palabras, sin colores de semáforo. En el CSV quedan los códigos OK/PRONTO/REGAR/SIN_DATO.
+    const char *aviso = riego == "OK"     ? "No necesita riego"
+                      : riego == "PRONTO" ? "Todav&iacute;a no necesita riego, pero se est&aacute; secando"
+                      : riego == "REGAR"  ? "Necesita riego"
+                                          : "Sin dato: no se puede decidir el riego";
+    html += String("<p class=r><b>") + aviso + "</b>";
+    if (pct.length()) html += "<br><small>Humedad de suelo: " + pct + " %</small>";
+    html += F("</p>");
     if (RIEGO_PROVISORIO)
       html += F("<p>L&iacute;mites de riego <b>provisorios</b>: falta calibrar en la maceta. "
                 "Antes de regar, toc&aacute; la tierra a 4 o 5 cm.</p>");

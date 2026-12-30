@@ -16,8 +16,8 @@ Página del proyecto: <https://nodoagro.vercel.app> (código en el repo `nodo-ag
 | Módulo A, Fase 2: VPD, punto de rocío, hora por NTP y grados-día | Hecho |
 | Módulo A: registro en la placa, página web y actualización por Wi-Fi | Hecho |
 | Módulo A: detección de falla del sensor de suelo | Hecho, probado desconectando el cable |
-| Módulo A: semáforo de riego en la página | Hecho, con límites provisorios hasta calibrar en la maceta |
-| Módulo A: LEDs, buzzer y LCD, Telegram, deep sleep | Planeado |
+| Módulo A: aviso de riego en la página ("necesita riego" o no) | Hecho, con límites provisorios hasta calibrar en la maceta |
+| Módulo A: buzzer y LCD, Telegram, deep sleep | Planeado |
 | Módulo B: sensor de color ExG + servo | Planeado (hoy es un parpadeo de prueba) |
 
 Todo lo que dice "Planeado" se describe en la página, pero todavía no está en este firmware.
@@ -27,7 +27,7 @@ Todo lo que dice "Planeado" se describe en la página, pero todavía no está en
 ```
 firmware/monitor/   Módulo A: main.cpp, config.h (pines y sensores), agro.cpp (VPD, rocío, grados-día), reloj.cpp (Wi-Fi y NTP), registro.cpp (CSV en la flash), web.cpp (página y OTA)
 firmware/spray/     Módulo B (por ahora, parpadeo de prueba)
-lib/common/src/     Código compartido: filters.h (media recortada, EMA), soil.h (calibración y fallas), riego.h (semáforo)
+lib/common/src/     Código compartido: filters.h (media recortada, EMA), soil.h (calibración y fallas), riego.h (aviso de riego)
 include/            secrets.example.h (secrets.h no se versiona)
 tools/              log_serial.py (guarda el CSV) y plot_fase1.py (gráfico)
 tests/              Tests que corren en la PC, sin la placa
@@ -79,7 +79,7 @@ ms,soil_mv,soil_ema_mv,soil_pct,t_dht_c,hr_dht,t_lm35_c,luz_mv,luz_pct,vpd_kpa,r
   - `E_SALTO`: subió más de 400 mV de golpe; la tierra no se seca así. Suele ser el sensor fuera de la tierra.
   - `E_ESPERA`: ya mide bien, pero espera 6 lecturas buenas seguidas antes de volver a confiar.
   - Límite conocido: si la placa arranca con el sensor al aire, no hay lectura anterior para comparar y lo toma como tierra seca.
-- **Semáforo de riego (`riego`):** `OK`, `PRONTO` (menos de 70 %), `REGAR` (menos de 60 %) o `SIN_DATO` (sensor con falla o sin calibrar). Para volver atrás hay que superar el límite por 5 puntos, y para pasar a un estado más seco tiene que sostenerse 10 minutos (al arrancar con tierra seca dice `SIN_DATO` hasta confirmarlo). Decide solo con el capacitivo. **Los límites son provisorios** hasta calibrar en la maceta; están en `config.h` (`RIEGO_*`).
+- **Aviso de riego (`riego`):** en el CSV, `OK`, `PRONTO` (menos de 70 %), `REGAR` (menos de 60 %) o `SIN_DATO` (sensor con falla o sin calibrar). La página lo dice en palabras: "No necesita riego", "Todavía no necesita riego, pero se está secando", "Necesita riego" o "Sin dato". No hay LEDs de semáforo: se sacaron del plan porque la página ya lo dice. Para volver atrás hay que superar el límite por 5 puntos, y para pasar a un estado más seco tiene que sostenerse 10 minutos (al arrancar con tierra seca dice `SIN_DATO` hasta confirmarlo). Decide solo con el capacitivo. **Los límites son provisorios** hasta calibrar en la maceta; están en `config.h` (`RIEGO_*`).
 - **VPD y punto de rocío:** con la T y HR del DHT11. `dht_estado` dice si son confiables: `OK`; `SIN_DATO` (no respondió, quedan vacíos); `HR_BAJA` o `HR_ALTA` (HR fuera de 20 a 90 %, lo que mide el DHT11: la T sirve, pero el VPD y el rocío son aproximados y no se deben usar para decidir el riego).
 - **Hora:** por Wi-Fi con NTP, en hora argentina (UTC-3). Sin red el nodo sigue midiendo, pero `hora_esp` y los grados-día quedan vacíos hasta que conecte.
 - **Grados-día (base 10 °C):** guarda la T máxima y mínima del día y, al cambiar el día, suma `(Tmax + Tmin)/2 − 10` al acumulado, que se guarda en la flash.
