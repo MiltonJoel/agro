@@ -20,6 +20,8 @@ constexpr uint8_t PIN_LM35        = 36;  // "VP" en la placa, ADC1
 constexpr uint8_t PIN_LDR         = 39;  // "VN" en la placa, ADC1
 constexpr uint8_t PIN_BUTTON      = 23;  // a GND, con pull-up interno
 constexpr uint8_t PIN_LED_BUILTIN = 2;   // LED azul: parpadea en cada lectura
+constexpr uint8_t PIN_I2C_SDA     = 21;  // LCD 1602 con adaptador I2C (y el RTC DS3231, si se usa)
+constexpr uint8_t PIN_I2C_SCL     = 22;
 
 // ---- Tiempos y filtros ----------------------------------------------------
 constexpr uint32_t SAMPLE_PERIOD_MS = 10000;  // una fila de CSV cada 10 s
@@ -28,6 +30,8 @@ constexpr uint32_t SOIL_SETTLE_MS   = 50;     // espera tras energizar el sensor
 constexpr size_t   ADC_SAMPLES      = 16;     // muestras por lectura
 constexpr size_t   ADC_TRIM         = 3;      // descartadas en cada extremo
 constexpr float    EMA_ALPHA        = 0.2f;
+constexpr uint32_t LCD_ROTAR_MS     = 4000;   // cada cuánto cambia la línea de abajo del LCD
+constexpr uint32_t LCD_REINTENTO_MS = 30000;  // sin LCD: cada cuánto se lo vuelve a buscar
 
 // ---- Hora y cultivo -------------------------------------------------------
 #define TZ_INFO "<-03>3"                      // Argentina: UTC-3, sin horario de verano

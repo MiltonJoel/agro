@@ -20,6 +20,7 @@
 #include "reloj.h"
 #include "registro.h"
 #include "web.h"
+#include "pantalla.h"
 
 #if USE_DHT
 #include <DHT.h>
@@ -301,6 +302,17 @@ void sampleAndPrint() {
   row += ',';
   row += riegoName(r);
 
+  // Al LCD: arriba el aviso de riego, abajo rotan las lecturas (lo hace pantallaLoop()).
+  LcdDatos lcd;
+  lcd.soilPct = soilPct;
+  lcd.tC = tDht;
+  lcd.hr = hrDht;
+  lcd.vpd = vpdKpa(tDht, hrDht);
+  lcd.luzPct = luzPct;
+  lcd.gdd = hasTime ? gdd.acum : NAN;
+  lcd.dht = dhtStatus(tDht, hrDht);
+  pantallaSet(r, lcd);
+
   Serial.println(row);
   webSetLastRow(row);
   static uint32_t lastLog = 0;
@@ -331,6 +343,7 @@ void setup() {
   dht.begin();
 #endif
 
+  pantallaBegin();   // antes que el Wi-Fi, así el LCD muestra algo desde el arranque
   loadCal();
   loadGdd();
   startClock();
@@ -351,6 +364,7 @@ void loop() {
   keepWifi();
   reportClockStatus();
   webLoop();
+  pantallaLoop();
   if (buttonPressed()) calAdvance();
 
   // La primera lectura espera FIRST_SAMPLE_MS desde el arranque: antes, el DHT11 todavía

@@ -9,6 +9,8 @@ test-cpp:
 	./.pio/test_filters
 	g++ -std=c++17 -Wall -Wextra -Werror -Ifirmware/monitor tests/host/test_agro.cpp firmware/monitor/agro.cpp -o .pio/test_agro
 	./.pio/test_agro
+	g++ -std=c++17 -Wall -Wextra -Werror -Wno-format-truncation -Ilib/common/src tests/host/test_lcd.cpp -o .pio/test_lcd
+	./.pio/test_lcd
 
 test-py:
 	python3 -m unittest discover -s tests -v
